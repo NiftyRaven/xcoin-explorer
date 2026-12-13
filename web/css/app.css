@@ -201,6 +201,15 @@ td .id-line { max-width: min(100%, 260px); }
 .badge.asset { color: var(--blue2); border-color: #2a3b63; background: rgba(76, 141, 255, 0.08); }
 .badge.ok { color: var(--green); border-color: #1e4a36; }
 .badge.warn { color: var(--red); }
+.badge.source {
+  font-size: 10px;
+  padding: 1px 6px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  border-color: var(--line);
+  background: transparent;
+}
+.who-line { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 .winner {
   display: flex; justify-content: space-between; gap: 12px; align-items: center;
