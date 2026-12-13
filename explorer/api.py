@@ -47,6 +47,49 @@ def _as_node_list(value) -> list[dict]:
     return []
 
 
+# Phone or desktop. A label on entries this node accepted. Not part of the draw.
+_ENTRY_SOURCES = frozenset({"phone", "desktop"})
+
+
+def entry_source(value) -> str | None:
+    """Return phone or desktop. Any other value, including a missing field, stays off."""
+    if not isinstance(value, str):
+        return None
+    src = value.strip().lower()
+    if src in _ENTRY_SOURCES:
+        return src
+    return None
+
+
+def _remember_entry_source(entry, by_id: dict[str, str], by_handle: dict[str, str]) -> None:
+    if not isinstance(entry, dict) or "source" not in entry:
+        return
+    src = entry_source(entry.get("source"))
+    if not src:
+        return
+    nid = str(entry.get("id") or "").strip().lower()
+    handle = norm_handle(entry.get("xaccount") or entry.get("handle"))
+    if nid:
+        by_id.setdefault(nid, src)
+    if handle:
+        by_handle.setdefault(handle, src)
+
+
+def lottery_sources(nodes: list[dict], live) -> tuple[dict[str, str], dict[str, str]]:
+    """Labels from getactivenodes and getlotteryinfo seat entries. Omitted keys stay omitted."""
+    by_id: dict[str, str] = {}
+    by_handle: dict[str, str] = {}
+    for node in nodes or []:
+        _remember_entry_source(node, by_id, by_handle)
+    if isinstance(live, dict):
+        for key in ("tip_seats", "tip_line"):
+            rows = live.get(key)
+            if isinstance(rows, list):
+                for row in rows:
+                    _remember_entry_source(row, by_id, by_handle)
+    return by_id, by_handle
+
+
 def live_lottery_handles(queries: Queries, indexer, rpc) -> tuple[list[str], list[str], dict | None]:
     """Current hat handles + heartbeating node handles (no secrets)."""
     live = None
@@ -351,7 +394,14 @@ def create_app(queries: Queries, indexer, rpc, launch_proceeds: tuple | list | N
                 h = id_map.get(str(wid).lower())
                 if h:
                     winner_handles.append(h)
-        nodes = [{"xaccount": h} for h in hat]
+        by_id, by_handle = lottery_sources(extra, live)
+        nodes = []
+        for h in hat:
+            item = {"xaccount": h}
+            src = by_handle.get(h)
+            if src:
+                item["source"] = src
+            nodes.append(item)
         active_count = None
         if live is not None and live.get("active_nodes") is not None:
             try:
@@ -365,6 +415,7 @@ def create_app(queries: Queries, indexer, rpc, launch_proceeds: tuple | list | N
             "active_count": active_count if active_count is not None else len(hat),
             "heartbeat_handles": heartbeat,
             "winner_handles": winner_handles,
+            "sources": {"by_handle": by_handle, "by_id": by_id},
             "rpc_connected": bool(rpc.connected),
             "history": queries.lottery_history(30),
             "leaders": queries.lottery_leaders(40),

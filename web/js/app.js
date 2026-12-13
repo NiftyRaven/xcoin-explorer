@@ -646,7 +646,31 @@ function txIdentityHtml(t) {
   return t.xid_handle ? handle(t.xid_handle) : "—";
 }
 
-function lotteryCard(live, nodes, winnerHandles, activeCount) {
+function sourceBadge(source) {
+  const s = String(source == null ? "" : source).trim().toLowerCase();
+  if (s !== "phone" && s !== "desktop") return "";
+  return `<span class="badge source">${esc(s)}</span>`;
+}
+
+function withSource(html, source) {
+  const badge = sourceBadge(source);
+  if (!badge) return html;
+  return `<span class="who-line">${html}${badge}</span>`;
+}
+
+function entrySource(sources, handleName, id) {
+  if (!sources || typeof sources !== "object") return "";
+  const byId = sources.by_id || {};
+  const byHandle = sources.by_handle || {};
+  const nid = String(id == null ? "" : id).trim().toLowerCase();
+  if (nid && Object.prototype.hasOwnProperty.call(byId, nid)) return byId[nid];
+  let h = String(handleName == null ? "" : handleName).trim().toLowerCase();
+  if (h.charAt(0) === "@") h = h.slice(1);
+  if (h && Object.prototype.hasOwnProperty.call(byHandle, h)) return byHandle[h];
+  return "";
+}
+
+function lotteryCard(live, nodes, winnerHandles, activeCount, sources) {
   const L = live || {};
   const rewards = L.rewards || [];
   const mapped = winnerHandles || [];
@@ -654,7 +678,8 @@ function lotteryCard(live, nodes, winnerHandles, activeCount) {
   const rows = n
     ? Array.from({ length: n }, (_, i) => {
         const who = mapped[i] ? handle(mapped[i]) : `<span class="faint">no name on the payout</span>`;
-        return `<div class="winner"><div class="who"><span class="badge lottery">winner</span> ${who}</div><div class="amt">${atomsToXfer(rewards[i] || 0)}</div></div>`;
+        const shown = withSource(who, entrySource(sources, mapped[i], (L.winners || [])[i]));
+        return `<div class="winner"><div class="who"><span class="badge lottery">winner</span> ${shown}</div><div class="amt">${atomsToXfer(rewards[i] || 0)}</div></div>`;
       }).join("")
     : `<div class="empty">No eligible nodes in this draw yet.</div>`;
   const fromApi = Number(activeCount);
@@ -855,7 +880,7 @@ async function pageHome() {
         </table>
         <div class="row-actions"><a href="#/blocks">See every block</a></div>
       </div>
-      ${lotteryCard(lottery.live, lottery.nodes, lottery.winner_handles, lottery.active_count)}
+      ${lotteryCard(lottery.live, lottery.nodes, lottery.winner_handles, lottery.active_count, lottery.sources)}
     </div>
     <div class="card" style="margin-top:16px">
       <h2>Who was paid</h2>
@@ -1940,9 +1965,10 @@ async function pageLottery() {
   const live = L.live || {};
   const nodes = L.nodes || [];
   const active = L.active_handles || nodes.map((n) => n.xaccount).filter(Boolean);
+  const sources = L.sources;
   const liveHint = active.length
     ? active.map((h) => `<div class="winner">
-          <div class="who"><span class="badge">hat</span> ${handle(h)}</div>
+          <div class="who"><span class="badge">hat</span> ${withSource(handle(h), entrySource(sources, h))}</div>
         </div>`).join("")
     : (L.rpc_connected
         ? `<div class="empty">No handles in this minute’s hat yet.</div>`
@@ -1952,7 +1978,7 @@ async function pageLottery() {
     <h1 class="page-title">Lottery</h1>
     <p class="sub">Each block is one minute and one draw among X Verified nodes in the hat. The winner is the @handle paid on that block. Height is the block, slot is the minute, and active is how many nodes are in the draw. The countdown is time left in the minute. Height 0 pays nothing; the first draw is height 1. A host can later send a percent of a mature win to invited guests, split equally. Guests are not in the hat.</p>
     <div class="grid two">
-      ${lotteryCard(live, nodes, L.winner_handles, L.active_count)}
+      ${lotteryCard(live, nodes, L.winner_handles, L.active_count, sources)}
       <div class="card">
         <h2>Active now${(L.active_count != null || live.active_nodes != null) ? ` · ${L.active_count ?? live.active_nodes}` : ""}</h2>
         ${liveHint}
